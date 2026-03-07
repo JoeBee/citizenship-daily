@@ -31,13 +31,8 @@ export class App implements OnInit {
       console.error('Error initializing app:', error);
     }
 
-    // Check if service worker is causing issues
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(registrations => {
-        for (const registration of registrations) {
-          console.log('Service worker registered:', registration.scope);
-        }
-      }).catch(err => {
+      navigator.serviceWorker.getRegistrations().catch(err => {
         console.warn('Error checking service workers:', err);
       });
     }
@@ -65,9 +60,5 @@ export class App implements OnInit {
 
   closeSettings(): void {
     this.showSettingsModal.set(false);
-  }
-
-  onDarkModeChanged(darkMode: boolean): void {
-    // Dark mode is already handled in settings component
   }
 }

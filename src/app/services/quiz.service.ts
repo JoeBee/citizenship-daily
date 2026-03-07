@@ -77,10 +77,7 @@ export class QuizService {
   generateQuizForDate(date: string): Observable<boolean> {
     const url = `${this.generateFunctionUrl}?date=${date}`;
     return this.http.get<{success: boolean, date: string, questionCount: number}>(url).pipe(
-      map(response => {
-        console.log(`Quiz generated for ${date}:`, response);
-        return true;
-      }),
+      map(() => true),
       catchError(error => {
         console.error('Error generating quiz:', error);
         // Return error details for better error handling
@@ -120,9 +117,6 @@ export class QuizService {
           return of(quiz);
         } else {
           // Quiz doesn't exist, try to generate it
-          console.log(`No quiz found for ${date}, generating...`);
-          
-          // Try Cloud Function to generate quiz
           return this.generateQuizForDate(date).pipe(
             // If Cloud Function succeeds, wait and retry getting the quiz
             switchMap(() => {

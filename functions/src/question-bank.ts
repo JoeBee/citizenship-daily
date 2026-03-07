@@ -671,43 +671,21 @@ export const questionBank: Question[] = [
 ];
 
 /**
- * Selects 5 random questions from the question bank
- * Uses the date as a seed to ensure the same questions are selected for the same date
- * All questions have equal probability of being selected
+ * Selects the next 5 questions in order from the question bank.
+ * Questions are used sequentially: each day advances by 5.
+ * Day 0 = questions 0-4, Day 1 = questions 5-9, etc.
+ * Wraps around to the start when reaching the end of the bank.
  */
 export function generateDailyQuestions(dateString: string): Question[] {
-  // Use a simple hash of the date string as the seed
-  // This ensures that consecutive dates (which have very similar strings)
-  // produce very different seeds and therefore different shuffles
-  let seed = 0;
-  for (let i = 0; i < dateString.length; i++) {
-    seed = ((seed << 5) - seed) + dateString.charCodeAt(i);
-    seed |= 0; // Convert to 32bit integer
-  }
-  seed = Math.abs(seed);
+  const [year, month, day] = dateString.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const epoch = new Date(Date.UTC(2000, 0, 1));
+  const dayIndex = Math.floor((date.getTime() - epoch.getTime()) / (24 * 60 * 60 * 1000));
 
-  // Simple seeded random number generator (Linear Congruential Generator)
-  let seedValue = seed;
-  function seededRandom() {
-    // These constants provide a better distribution than the previous ones
-    // and help ensure "truly random" selection from the available questions
-    seedValue = (seedValue * 1664525 + 1013904223) % 4294967296;
-    return seedValue / 4294967296;
+  const startIndex = (dayIndex * 5) % questionBank.length;
+  const result: Question[] = [];
+  for (let i = 0; i < 5; i++) {
+    result.push(questionBank[(startIndex + i) % questionBank.length]);
   }
-
-  // Warm up the PRNG to further ensure randomness
-  for (let i = 0; i < 10; i++) {
-    seededRandom();
-  }
-
-  // Fisher-Yates shuffle algorithm for uniform distribution
-  const shuffled = [...questionBank];
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(seededRandom() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-
-  // Simply select the first 5 questions from the shuffled array
-  // This ensures equal probability for all questions
-  return shuffled.slice(0, 5);
+  return result;
 }

@@ -131,6 +131,6 @@ citizenship-daily/
 - Ensure Firestore is enabled in your Firebase project
 
 ### Icons not showing
-- Make sure `lucide-angular` is installed: `npm install lucide-angular`
-- Check that `LucideAngularModule` is imported in components using icons
+- The app uses a custom `IconComponent` with inline SVGs
+- Check that `IconComponent` is imported in components that display icons
 

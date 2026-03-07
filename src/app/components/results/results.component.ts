@@ -1,6 +1,7 @@
 import { Component, OnInit, AfterViewInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, ActivatedRoute } from '@angular/router';
+import { Router } from '@angular/router';
+import { environment } from '../../../environments/environment';
 import { Question } from '../../services/quiz.service';
 import { IconComponent } from '../../shared/icon.component';
 import { StorageService } from '../../services/storage.service';
@@ -25,7 +26,6 @@ export class ResultsComponent implements OnInit, AfterViewInit {
 
   constructor(
     private router: Router,
-    private route: ActivatedRoute,
     private storageService: StorageService,
     private quizService: QuizService
   ) { }
@@ -84,9 +84,7 @@ export class ResultsComponent implements OnInit, AfterViewInit {
         console.error('Results component initialized without questions, will redirect');
         this.shouldRedirect = true;
       } else {
-        // Debug: Check if explanations are present
         const questionsWithExplanations = this.questions.filter(q => q.explanation).length;
-        console.log(`Loaded ${this.questions.length} questions, ${questionsWithExplanations} have explanations`);
         if (questionsWithExplanations === 0) {
           console.warn('No explanations found in questions. Questions may need to be regenerated with the updated Cloud Function.');
         }
@@ -143,7 +141,8 @@ export class ResultsComponent implements OnInit, AfterViewInit {
       return isCorrect ? '✓' : '✗';
     }).join(' ');
 
-    return `Citizenship Daily ${dateStr}\n${scoreIcons}\n${scoreLine}\n${emojiGrid}\n\nTest your knowledge at\nhttps://citizenship-daily-ef3e3.web.app`;
+    const appUrl = `https://${environment.firebase.projectId}.web.app`;
+    return `Citizenship Daily ${dateStr}\n${scoreIcons}\n${scoreLine}\n${emojiGrid}\n\nTest your knowledge at\n${appUrl}`;
   }
 
   private fallbackCopy(text: string): void {

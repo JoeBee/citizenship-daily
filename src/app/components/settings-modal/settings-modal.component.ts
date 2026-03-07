@@ -13,7 +13,6 @@ import { IconComponent } from '../../shared/icon.component';
 export class SettingsModalComponent implements OnInit {
   @Input() isOpen = false;
   @Output() close = new EventEmitter<void>();
-  @Output() darkModeChanged = new EventEmitter<boolean>();
 
   darkMode = signal(false);
 
@@ -30,7 +29,6 @@ export class SettingsModalComponent implements OnInit {
     const settings = { darkMode: this.darkMode() };
     this.storageService.saveSettings(settings);
     this.updateDarkModeClass();
-    this.darkModeChanged.emit(this.darkMode());
   }
 
   private updateDarkModeClass(): void {
