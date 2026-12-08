@@ -1,5 +1,8 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, OnDestroy, signal, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
+import { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
 import { InfoModalComponent } from './components/info-modal/info-modal.component';
 import { StatsModalComponent } from './components/stats-modal/stats-modal.component';
 import { SettingsModalComponent } from './components/settings-modal/settings-modal.component';
@@ -12,17 +15,19 @@ import { StorageService } from './services/storage.service';
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
-export class App implements OnInit {
+export class App implements OnInit, OnDestroy {
   protected readonly title = signal('Citizenship Daily');
   showInfoModal = signal(false);
   showStatsModal = signal(false);
   showSettingsModal = signal(false);
 
+  private swUpdate = inject(SwUpdate, { optional: true });
+  private swSub?: Subscription;
+
   constructor(private storageService: StorageService) {}
 
   ngOnInit(): void {
     try {
-      // Load dark mode preference on app start
       const settings = this.storageService.getSettings();
       if (settings.darkMode) {
         document.documentElement.classList.add('dark');
@@ -31,11 +36,17 @@ export class App implements OnInit {
       console.error('Error initializing app:', error);
     }
 
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().catch(err => {
-        console.warn('Error checking service workers:', err);
-      });
+    if (this.swUpdate?.isEnabled) {
+      this.swSub = this.swUpdate.versionUpdates
+        .pipe(filter((evt): evt is VersionReadyEvent => evt.type === 'VERSION_READY'))
+        .subscribe(() => {
+          this.swUpdate?.activateUpdate().then(() => document.location.reload());
+        });
     }
+  }
+
+  ngOnDestroy(): void {
+    this.swSub?.unsubscribe();
   }
 
   openInfo(): void {

@@ -1,4 +1,4 @@
-import { Component, OnInit, AfterViewInit } from '@angular/core';
+import { Component, OnInit, AfterViewInit, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
@@ -14,7 +14,7 @@ import { QuizService } from '../../services/quiz.service';
   templateUrl: './results.component.html',
   styleUrl: './results.component.css'
 })
-export class ResultsComponent implements OnInit, AfterViewInit {
+export class ResultsComponent implements OnInit, AfterViewInit, OnDestroy {
   score = 0;
   totalQuestions = 5;
   answers: number[] = [];
@@ -23,12 +23,14 @@ export class ResultsComponent implements OnInit, AfterViewInit {
   showCopyNotification = false;
   expandedExplanations = new Set<number>();
   private shouldRedirect = false;
+  private redirectTimeout: ReturnType<typeof setTimeout> | null = null;
+  private copyNotificationTimeout: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private router: Router,
     private storageService: StorageService,
     private quizService: QuizService
-  ) { }
+  ) {}
 
   ngOnInit(): void {
     try {
@@ -36,71 +38,55 @@ export class ResultsComponent implements OnInit, AfterViewInit {
       const currentDate = this.quizService.getCurrentDateString();
 
       if (state && state.score !== undefined) {
-        // Data passed via router state
         this.score = state.score;
         this.answers = state.answers || [];
         this.questions = state.questions || [];
-        this.quizDate = state.quizDate || '';
+        this.quizDate = state.quizDate || currentDate;
 
-        // Also save to storage for future visits
         this.storageService.saveResultsData({
-          quizDate: this.quizDate || currentDate,
+          quizDate: this.quizDate,
           score: this.score,
           answers: this.answers,
           questions: this.questions
         });
       } else {
-        // Try to load from storage (for returning users)
         const savedResults = this.storageService.getResultsData();
 
         if (savedResults && savedResults.quizDate === currentDate) {
-          // Load saved results for today's quiz
           this.score = savedResults.score || 0;
           this.answers = savedResults.answers || [];
           this.questions = savedResults.questions || [];
           this.quizDate = savedResults.quizDate || currentDate;
 
-          // If we don't have valid questions, mark for redirect
           if (!this.questions || this.questions.length === 0) {
             console.warn('Results loaded but no questions found, will redirect to quiz');
             this.shouldRedirect = true;
             return;
           }
         } else if (savedResults && savedResults.quizDate !== currentDate) {
-          // Old results from a previous day - clear them and mark for redirect
           this.storageService.clearResultsData();
           this.shouldRedirect = true;
           return;
         } else {
-          // No results available, mark for redirect
-          console.warn('No results data found, will redirect to quiz');
           this.shouldRedirect = true;
           return;
         }
       }
 
-      // Validate we have the required data
       if (!this.questions || this.questions.length === 0) {
-        console.error('Results component initialized without questions, will redirect');
         this.shouldRedirect = true;
       } else {
-        const questionsWithExplanations = this.questions.filter(q => q.explanation).length;
-        if (questionsWithExplanations === 0) {
-          console.warn('No explanations found in questions. Questions may need to be regenerated with the updated Cloud Function.');
-        }
+        this.totalQuestions = this.questions.length;
       }
     } catch (error) {
       console.error('Error initializing results component:', error);
-      // On error, mark for redirect
       this.shouldRedirect = true;
     }
   }
 
   ngAfterViewInit(): void {
-    // Delay redirect until after view is initialized to prevent infinite loops
     if (this.shouldRedirect) {
-      setTimeout(() => {
-        // Check if we're still on the results page before redirecting
+      this.redirectTimeout = setTimeout(() => {
         if (this.router.url === '/results') {
           this.router.navigate(['/']).catch(err => {
             console.error('Error navigating away from results:', err);
@@ -110,18 +96,31 @@ export class ResultsComponent implements OnInit, AfterViewInit {
     }
   }
 
+  ngOnDestroy(): void {
+    if (this.redirectTimeout !== null) clearTimeout(this.redirectTimeout);
+    if (this.copyNotificationTimeout !== null) clearTimeout(this.copyNotificationTimeout);
+  }
+
   shareResults(): void {
     const shareText = this.generateShareText();
     this.copyToClipboard(shareText);
   }
 
+  private triggerCopyNotification(): void {
+    this.showCopyNotification = true;
+    if (this.copyNotificationTimeout !== null) {
+      clearTimeout(this.copyNotificationTimeout);
+    }
+    this.copyNotificationTimeout = setTimeout(() => {
+      this.showCopyNotification = false;
+      this.copyNotificationTimeout = null;
+    }, 3000);
+  }
+
   private copyToClipboard(text: string): void {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(() => {
-        this.showCopyNotification = true;
-        setTimeout(() => {
-          this.showCopyNotification = false;
-        }, 3000);
+        this.triggerCopyNotification();
       }).catch(() => {
         this.fallbackCopy(text);
       });
@@ -131,11 +130,10 @@ export class ResultsComponent implements OnInit, AfterViewInit {
   }
 
   private generateShareText(): string {
-    const dateStr = this.quizDate || new Date().toISOString().split('T')[0];
+    const dateStr = this.quizDate || this.quizService.getCurrentDateString();
     const scoreIcons = this.getScoreIcons();
     const scoreLine = `Score: ${this.score}/${this.totalQuestions}`;
 
-    // Create emoji grid (5 squares in a row)
     const emojiGrid = this.answers.map((answer, index) => {
       const isCorrect = answer === this.questions[index]?.correctAnswerIndex;
       return isCorrect ? '✓' : '✗';
@@ -154,10 +152,7 @@ export class ResultsComponent implements OnInit, AfterViewInit {
     textArea.select();
     try {
       document.execCommand('copy');
-      this.showCopyNotification = true;
-      setTimeout(() => {
-        this.showCopyNotification = false;
-      }, 3000);
+      this.triggerCopyNotification();
     } catch (err) {
       console.error('Failed to copy:', err);
     }
@@ -197,4 +192,3 @@ export class ResultsComponent implements OnInit, AfterViewInit {
     return this.expandedExplanations.has(index);
   }
 }
-

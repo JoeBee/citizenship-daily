@@ -1,4 +1,4 @@
-import { Component, OnInit, Input, Output, EventEmitter } from '@angular/core';
+import { Component, OnInit, OnChanges, SimpleChanges, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { StorageService, Stats } from '../../services/storage.service';
 import { IconComponent } from '../../shared/icon.component';
@@ -10,16 +10,22 @@ import { IconComponent } from '../../shared/icon.component';
   templateUrl: './stats-modal.component.html',
   styleUrl: './stats-modal.component.css'
 })
-export class StatsModalComponent implements OnInit {
+export class StatsModalComponent implements OnInit, OnChanges {
   @Input() isOpen = false;
   @Output() close = new EventEmitter<void>();
-  
+
   stats: Stats | null = null;
 
   constructor(private storageService: StorageService) {}
 
   ngOnInit(): void {
     this.loadStats();
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['isOpen'] && changes['isOpen'].currentValue) {
+      this.loadStats();
+    }
   }
 
   loadStats(): void {
@@ -54,4 +60,3 @@ export class StatsModalComponent implements OnInit {
     return this.stats.scoreDistribution[scoreKey];
   }
 }
-

@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { Question } from './quiz.service';
 
 export interface QuizState {
   quizDate: string;
@@ -25,7 +26,7 @@ export interface ResultsData {
   quizDate: string;
   score: number;
   answers: number[];
-  questions: any[]; // Question[] type
+  questions: Question[];
 }
 
 @Injectable({
@@ -37,23 +38,59 @@ export class StorageService {
   private readonly SETTINGS_KEY = 'citizenshipDaily_settings';
   private readonly RESULTS_KEY = 'citizenshipDaily_results';
 
+  private readJson<T>(key: string): T | null {
+    try {
+      const stored = localStorage.getItem(key);
+      return stored ? (JSON.parse(stored) as T) : null;
+    } catch (error) {
+      console.warn(`Failed to parse localStorage key "${key}", resetting:`, error);
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // Ignore storage removal errors
+      }
+      return null;
+    }
+  }
+
+  private writeJson(key: string, value: unknown): void {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (error) {
+      console.error(`Failed to save localStorage key "${key}":`, error);
+    }
+  }
+
+  private calendarDaysBetween(fromDate: string, toDate: string): number | null {
+    const fromMatch = fromDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const toMatch = toDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!fromMatch || !toMatch) return null;
+
+    const fromUtc = Date.UTC(Number(fromMatch[1]), Number(fromMatch[2]) - 1, Number(fromMatch[3]));
+    const toUtc = Date.UTC(Number(toMatch[1]), Number(toMatch[2]) - 1, Number(toMatch[3]));
+    return Math.round((toUtc - fromUtc) / (1000 * 60 * 60 * 24));
+  }
+
   getQuizState(): QuizState | null {
-    const stored = localStorage.getItem(this.QUIZ_STATE_KEY);
-    return stored ? JSON.parse(stored) : null;
+    return this.readJson<QuizState>(this.QUIZ_STATE_KEY);
   }
 
   saveQuizState(state: QuizState): void {
-    localStorage.setItem(this.QUIZ_STATE_KEY, JSON.stringify(state));
+    this.writeJson(this.QUIZ_STATE_KEY, state);
   }
 
   clearQuizState(): void {
-    localStorage.removeItem(this.QUIZ_STATE_KEY);
+    try {
+      localStorage.removeItem(this.QUIZ_STATE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   }
 
   getStats(): Stats {
-    const stored = localStorage.getItem(this.STATS_KEY);
-    if (stored) {
-      return JSON.parse(stored);
+    const stored = this.readJson<Stats>(this.STATS_KEY);
+    if (stored && stored.scoreDistribution) {
+      return stored;
     }
     return {
       gamesPlayed: 0,
@@ -65,49 +102,47 @@ export class StorageService {
   }
 
   saveStats(stats: Stats): void {
-    localStorage.setItem(this.STATS_KEY, JSON.stringify(stats));
+    this.writeJson(this.STATS_KEY, stats);
   }
 
   updateStats(score: number, quizDate: string): void {
     const stats = this.getStats();
+
+    // Prevent double-counting if stats for this date were already recorded
+    if (stats.lastPlayedDate === quizDate) {
+      return;
+    }
+
     stats.gamesPlayed++;
-    
-    // Update streak
+
     if (stats.lastPlayedDate) {
-      const lastDate = new Date(stats.lastPlayedDate);
-      const currentDate = new Date(quizDate);
-      const daysDiff = Math.floor((currentDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24));
-      
+      const daysDiff = this.calendarDaysBetween(stats.lastPlayedDate, quizDate);
       if (daysDiff === 1) {
         stats.currentStreak++;
-      } else if (daysDiff > 1) {
+      } else if (daysDiff === null || daysDiff > 1 || daysDiff < 0) {
         stats.currentStreak = 1;
       }
-      // If daysDiff === 0, same day, don't update streak
     } else {
       stats.currentStreak = 1;
     }
-    
+
     stats.maxStreak = Math.max(stats.maxStreak, stats.currentStreak);
     stats.lastPlayedDate = quizDate;
-    
-    // Update score distribution
-    const scoreKey = String(score) as keyof typeof stats.scoreDistribution;
-    stats.scoreDistribution[scoreKey]++;
-    
+
+    const clampedScore = Math.max(0, Math.min(5, Math.round(score)));
+    const scoreKey = String(clampedScore) as keyof typeof stats.scoreDistribution;
+    stats.scoreDistribution[scoreKey] = (stats.scoreDistribution[scoreKey] || 0) + 1;
+
     this.saveStats(stats);
   }
 
   getSettings(): { darkMode: boolean } {
-    const stored = localStorage.getItem(this.SETTINGS_KEY);
-    if (stored) {
-      return JSON.parse(stored);
-    }
-    return { darkMode: false };
+    const stored = this.readJson<{ darkMode?: boolean }>(this.SETTINGS_KEY);
+    return { darkMode: Boolean(stored?.darkMode) };
   }
 
   saveSettings(settings: { darkMode: boolean }): void {
-    localStorage.setItem(this.SETTINGS_KEY, JSON.stringify(settings));
+    this.writeJson(this.SETTINGS_KEY, settings);
   }
 
   isQuizCompletedForDate(quizDate: string): boolean {
@@ -116,16 +151,18 @@ export class StorageService {
   }
 
   saveResultsData(data: ResultsData): void {
-    localStorage.setItem(this.RESULTS_KEY, JSON.stringify(data));
+    this.writeJson(this.RESULTS_KEY, data);
   }
 
   getResultsData(): ResultsData | null {
-    const stored = localStorage.getItem(this.RESULTS_KEY);
-    return stored ? JSON.parse(stored) : null;
+    return this.readJson<ResultsData>(this.RESULTS_KEY);
   }
 
   clearResultsData(): void {
-    localStorage.removeItem(this.RESULTS_KEY);
+    try {
+      localStorage.removeItem(this.RESULTS_KEY);
+    } catch {
+      // Ignore storage errors
+    }
   }
 }
-
